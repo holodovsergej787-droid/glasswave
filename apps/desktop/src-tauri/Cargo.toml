@@ -3,6 +3,8 @@ name = "glasswave-desktop"
 version = "0.1.0"
 edition = "2021"
 
+[workspace]
+
 [lib]
 name = "glasswave_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
