@@ -6,6 +6,8 @@ import {
   Disc3,
   Home,
   ListMusic,
+  LogIn,
+  LogOut,
   Music,
   Pause,
   Play,
@@ -21,10 +23,27 @@ import {
   Volume2,
   X,
 } from "lucide-react";
-import { CATALOG, INITIAL_ACCOUNTS, INITIAL_PLAYLISTS } from "./data/seed";
+import { CATALOG, INITIAL_PLAYLISTS } from "./data/seed";
 import type { Playlist, Track } from "./types";
 
 type ViewMode = "home" | "browse" | "playlist";
+
+declare global {
+  interface Window {
+    MusicKit?: {
+      configure: (cfg: { developerToken: string; app: { name: string; build: string } }) => Promise<{
+        authorize: () => Promise<string>;
+        unauthorize: () => Promise<void>;
+        isAuthorized: boolean;
+      }>;
+      getInstance: () => {
+        authorize: () => Promise<string>;
+        unauthorize: () => Promise<void>;
+        isAuthorized: boolean;
+      };
+    };
+  }
+}
 
 function formatDuration(ms: number): string {
   const totalSec = Math.floor(ms / 1000);
@@ -36,6 +55,27 @@ function formatDuration(ms: number): string {
 function formatTotalMinutes(items: Playlist["items"]): string {
   const totalMs = items.reduce((sum, i) => sum + i.track.duration_ms, 0);
   return `${Math.max(1, Math.round(totalMs / 60000))} мин`;
+}
+
+function loadMusicKitScript(): Promise<void> {
+  if (window.MusicKit) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>('script[data-musickit="true"]');
+    if (existing) {
+      existing.addEventListener("load", () => resolve(), { once: true });
+      existing.addEventListener("error", () => reject(new Error("MusicKit JS load failed")), {
+        once: true,
+      });
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://js-cdn.music.apple.com/musickit/v3/musickit.js";
+    script.async = true;
+    script.dataset.musickit = "true";
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error("Не удалось загрузить MusicKit JS"));
+    document.head.appendChild(script);
+  });
 }
 
 export default function App() {
@@ -51,7 +91,31 @@ export default function App() {
   const [repeat, setRepeat] = useState(false);
   const [showQueue, setShowQueue] = useState(false);
   const [showAccount, setShowAccount] = useState(false);
-  const [syncMessage, setSyncMessage] = useState("Синхронизировано");
+
+  // Interactive login state (persisted locally)
+  const [appleTokenInput, setAppleTokenInput] = useState(
+    () => localStorage.getItem("gw_apple_dev_token") ?? ""
+  );
+  const [appleConnected, setAppleConnected] = useState(
+    () => localStorage.getItem("gw_apple_connected") === "true"
+  );
+  const [appleMsg, setAppleMsg] = useState("");
+
+  const [scClientInput, setScClientInput] = useState(
+    () => localStorage.getItem("gw_sc_client_id") ?? ""
+  );
+  const [scTokenInput, setScTokenInput] = useState(
+    () => localStorage.getItem("gw_sc_token") ?? ""
+  );
+  const [scConnected, setScConnected] = useState(
+    () => localStorage.getItem("gw_sc_connected") === "true"
+  );
+  const [scMsg, setScMsg] = useState("");
+
+  const [syncUrl, setSyncUrl] = useState(
+    () => localStorage.getItem("gw_sync_url") ?? "http://127.0.0.1:8787"
+  );
+  const [syncMessage, setSyncMessage] = useState("Синхронизировать");
 
   const activePlaylist = useMemo(
     () => playlists.find((p) => p.id === activeId) ?? playlists[0],
@@ -82,6 +146,79 @@ export default function App() {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [isPlaying, currentTrack, activePlaylist]);
+
+  async function handleAppleSignIn() {
+    const token = appleTokenInput.trim();
+    setAppleMsg("");
+    if (!token) {
+      setAppleMsg(
+        "Вставьте Apple Music Developer Token (JWT) из Apple Developer Portal, чтобы открыть настоящее окно входа Apple ID."
+      );
+      return;
+    }
+    try {
+      setAppleMsg("Загрузка MusicKit JS…");
+      await loadMusicKitScript();
+      if (!window.MusicKit) throw new Error("MusicKit недоступен");
+      const music = await window.MusicKit.configure({
+        developerToken: token,
+        app: { name: "GlassWave", build: "0.1.0" },
+      });
+      await music.authorize();
+      localStorage.setItem("gw_apple_dev_token", token);
+      localStorage.setItem("gw_apple_connected", "true");
+      setAppleConnected(true);
+      setAppleMsg("Вход в Apple Music выполнен.");
+    } catch (err) {
+      setAppleMsg(err instanceof Error ? err.message : "Ошибка входа в Apple Music");
+    }
+  }
+
+  function handleAppleSignOut() {
+    try {
+      window.MusicKit?.getInstance().unauthorize();
+    } catch {
+      // ignore if not configured
+    }
+    localStorage.removeItem("gw_apple_connected");
+    setAppleConnected(false);
+    setAppleMsg("Вы вышли из Apple Music.");
+  }
+
+  function handleSoundCloudSignIn() {
+    const clientId = scClientInput.trim();
+    const oauthToken = scTokenInput.trim();
+    setScMsg("");
+
+    if (oauthToken) {
+      localStorage.setItem("gw_sc_token", oauthToken);
+      localStorage.setItem("gw_sc_connected", "true");
+      setScConnected(true);
+      setScMsg("Токен SoundCloud сохранён, аккаунт подключён.");
+      return;
+    }
+
+    if (clientId) {
+      localStorage.setItem("gw_sc_client_id", clientId);
+      const redirectUri = encodeURIComponent(window.location.origin);
+      const authUrl = `https://secure.soundcloud.com/authorize?client_id=${encodeURIComponent(
+        clientId
+      )}&redirect_uri=${redirectUri}&response_type=code`;
+      window.open(authUrl, "_blank", "noopener,noreferrer");
+      setScMsg("Открыто окно входа SoundCloud OAuth. После входа вставьте выданный токен выше.");
+      return;
+    }
+
+    setScMsg("Укажите SoundCloud Client ID (для OAuth) или готовый OAuth-токен.");
+  }
+
+  function handleSoundCloudSignOut() {
+    localStorage.removeItem("gw_sc_token");
+    localStorage.removeItem("gw_sc_connected");
+    setScTokenInput("");
+    setScConnected(false);
+    setScMsg("Вы вышли из SoundCloud.");
+  }
 
   function openPlaylist(id: string) {
     setActiveId(id);
@@ -156,17 +293,18 @@ export default function App() {
   function playRelative(offset: number) {
     const list = activePlaylist.items.length ? activePlaylist.items.map((i) => i.track) : CATALOG;
     const idx = list.findIndex((t) => t.id === currentTrack.id);
-    const nextIdx =
-      idx === -1 ? 0 : (idx + offset + list.length) % list.length;
+    const nextIdx = idx === -1 ? 0 : (idx + offset + list.length) % list.length;
     setCurrentTrack(list[nextIdx]);
     setPositionMs(0);
     setIsPlaying(true);
   }
 
   async function handleSync() {
+    const url = syncUrl.trim().replace(/\/+$/, "");
+    localStorage.setItem("gw_sync_url", url);
     setSyncMessage("Синхронизация…");
     try {
-      const res = await fetch("http://127.0.0.1:8787/sync/push", {
+      const res = await fetch(`${url}/sync/push`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -180,22 +318,29 @@ export default function App() {
       if (Array.isArray(data.playlists)) setPlaylists(data.playlists);
       setSyncMessage("Синхронизировано");
     } catch {
-      setSyncMessage("Локально (сервер недоступен)");
+      setSyncMessage("Сервер недоступен");
     }
   }
 
   const progressPct = Math.min(100, (positionMs / currentTrack.duration_ms) * 100);
   const mosaicCovers = activePlaylist.items.slice(0, 4).map((i) => i.track.accent_color);
   while (mosaicCovers.length < 4) {
-    mosaicCovers.push("linear-gradient(135deg, #27272a, #18181b)");
+    mosaicCovers.push("linear-gradient(135deg, #2c2c2e, #1c1c1e)");
   }
+
+  const connectedCount = Number(appleConnected) + Number(scConnected);
 
   return (
     <div className="am-shell">
-      {/* Left Sidebar (macOS Apple Music 1:1) */}
+      {/* Sidebar */}
       <aside className="am-sidebar">
+        <div className="am-brand-row">
+          <span className="am-brand-dot" />
+          <span>Music</span>
+        </div>
+
         <div className="am-search-box">
-          <Search size={14} color="rgba(255,255,255,0.5)" />
+          <Search size={13} color="rgba(235,235,245,0.45)" />
           <input
             placeholder="Поиск"
             value={query}
@@ -212,15 +357,15 @@ export default function App() {
               className={`am-nav-item ${view === "home" ? "active" : ""}`}
               onClick={() => setView("home")}
             >
-              <Home size={16} />
+              <Home size={15} />
               <span className="am-nav-label">Главная</span>
             </button>
             <button
               className={`am-nav-item ${view === "browse" ? "active" : ""}`}
               onClick={() => setView("browse")}
             >
-              <Compass size={16} />
-              <span className="am-nav-label">Обзор</span>
+              <Compass size={15} />
+              <span className="am-nav-label">Новое</span>
             </button>
           </nav>
 
@@ -229,19 +374,19 @@ export default function App() {
               <span>Медиатека</span>
             </div>
             <button className="am-nav-item" onClick={() => setView("home")}>
-              <Clock size={16} />
+              <Clock size={15} />
               <span className="am-nav-label">Недавно добавленные</span>
             </button>
             <button className="am-nav-item" onClick={() => setView("browse")}>
-              <User size={16} />
+              <User size={15} />
               <span className="am-nav-label">Артисты</span>
             </button>
             <button className="am-nav-item" onClick={() => setView("browse")}>
-              <Disc3 size={16} />
+              <Disc3 size={15} />
               <span className="am-nav-label">Альбомы</span>
             </button>
             <button className="am-nav-item" onClick={() => setView("browse")}>
-              <Music size={16} />
+              <Music size={15} />
               <span className="am-nav-label">Песни</span>
             </button>
           </div>
@@ -263,10 +408,10 @@ export default function App() {
                   className="am-pl-thumb-sm"
                   style={{
                     background:
-                      pl.items[0]?.track.accent_color ?? "linear-gradient(135deg, #3f3f46, #27272a)",
+                      pl.items[0]?.track.accent_color ?? "linear-gradient(135deg, #3a3a3c, #242426)",
                   }}
                 >
-                  <ListMusic size={12} />
+                  <ListMusic size={11} />
                 </div>
                 <span className="am-nav-label">{pl.name}</span>
               </button>
@@ -274,18 +419,19 @@ export default function App() {
           </div>
         </div>
 
-        <div className="am-account-footer" onClick={() => setShowAccount(true)}>
+        <button className="am-account-footer" onClick={() => setShowAccount(true)}>
           <div className="am-avatar">A</div>
-          <div className="am-account-info">
-            <div className="am-account-name">Аккаунты</div>
+          <div>
+            <div className="am-account-name">
+              {connectedCount > 0 ? `Подключено: ${connectedCount}/2` : "Войти"}
+            </div>
             <div className="am-account-sub">Apple Music · SoundCloud</div>
           </div>
-        </div>
+        </button>
       </aside>
 
-      {/* Main Content */}
+      {/* Main Pane */}
       <div className="am-main">
-        {/* Top Glass Transport Bar */}
         <header className="am-topbar">
           <div className="am-transport">
             <button
@@ -293,10 +439,10 @@ export default function App() {
               onClick={() => setShuffle((s) => !s)}
               title="Перемешать"
             >
-              <Shuffle size={15} />
+              <Shuffle size={14} />
             </button>
             <button className="am-tbtn" onClick={() => playRelative(-1)} title="Назад">
-              <SkipBack size={16} fill="currentColor" />
+              <SkipBack size={15} fill="currentColor" />
             </button>
             <button
               className="am-tbtn"
@@ -304,41 +450,40 @@ export default function App() {
               title={isPlaying ? "Пауза" : "Воспроизвести"}
             >
               {isPlaying ? (
-                <Pause size={18} fill="currentColor" />
+                <Pause size={17} fill="currentColor" />
               ) : (
-                <Play size={18} fill="currentColor" />
+                <Play size={17} fill="currentColor" />
               )}
             </button>
             <button className="am-tbtn" onClick={() => playRelative(1)} title="Вперёд">
-              <SkipForward size={16} fill="currentColor" />
+              <SkipForward size={15} fill="currentColor" />
             </button>
             <button
               className={`am-tbtn ${repeat ? "active" : ""}`}
               onClick={() => setRepeat((r) => !r)}
               title="Повтор"
             >
-              <Repeat size={15} />
+              <Repeat size={14} />
             </button>
           </div>
 
           <div className="am-lcd">
             <div className="am-lcd-art" style={{ background: currentTrack.accent_color }}>
-              {currentTrack.provider === "soundcloud" ? <Cloud size={16} /> : <Music size={15} />}
+              {currentTrack.provider === "soundcloud" ? <Cloud size={15} /> : <Music size={15} />}
             </div>
             <div className="am-lcd-body">
               <div className="am-lcd-title">{currentTrack.title}</div>
               <div className="am-lcd-sub">
-                <span
-                  className="am-source-dot"
-                  style={{
-                    background: currentTrack.provider === "soundcloud" ? "#ff5500" : "#fa243c",
-                  }}
-                />
-                <span>
-                  {currentTrack.artist} — {currentTrack.album ?? "Сингл"}
-                </span>
+                {currentTrack.artist} — {currentTrack.album ?? "Сингл"}
               </div>
-              <div className="am-lcd-progress">
+              <div
+                className="am-lcd-progress"
+                onClick={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                  setPositionMs(Math.floor(ratio * currentTrack.duration_ms));
+                }}
+              >
                 <div className="am-lcd-progress-fill" style={{ width: `${progressPct}%` }} />
               </div>
             </div>
@@ -346,7 +491,7 @@ export default function App() {
 
           <div className="am-top-right">
             <div className="am-volume">
-              <Volume2 size={15} />
+              <Volume2 size={14} />
               <input
                 type="range"
                 min={0}
@@ -360,116 +505,108 @@ export default function App() {
               onClick={() => setShowQueue((q) => !q)}
               title="Очередь"
             >
-              <ListMusic size={16} />
+              <ListMusic size={15} />
             </button>
           </div>
         </header>
 
-        {/* Scrollable View */}
         <div className="am-scroll">
           {view === "playlist" && (
-            <>
-              <div
-                className="am-playlist-backdrop"
-                style={{
-                  background:
-                    activePlaylist.items[0]?.track.accent_color ??
-                    "linear-gradient(135deg, #27272a, #141416)",
-                }}
-              />
-              <div className="am-page">
-                <section className="am-hero">
-                  <div className="am-hero-art">
-                    <div className="am-hero-mosaic">
-                      {mosaicCovers.map((bg, i) => (
-                        <div key={i} style={{ background: bg }} />
-                      ))}
-                    </div>
+            <div className="am-page">
+              <section className="am-hero">
+                <div className="am-hero-art">
+                  <div className="am-hero-mosaic">
+                    {mosaicCovers.map((bg, i) => (
+                      <div key={i} style={{ background: bg }} />
+                    ))}
                   </div>
-                  <div className="am-hero-meta">
-                    <h1 className="am-hero-title">{activePlaylist.name}</h1>
-                    <div className="am-hero-sub">
-                      {activePlaylist.is_hybrid ? "Apple Music · SoundCloud" : "Apple Music"}
-                    </div>
-                    <div className="am-hero-desc">
-                      {activePlaylist.items.length} трек. · {formatTotalMinutes(activePlaylist.items)}
-                    </div>
-                    <div className="am-hero-actions">
-                      <button
-                        className="am-btn-play"
-                        onClick={() => {
-                          if (activePlaylist.items[0]) playTrack(activePlaylist.items[0].track);
-                        }}
-                      >
-                        <Play size={14} fill="currentColor" /> Воспроизвести
-                      </button>
-                      <button className="am-btn-ghost" onClick={() => setView("browse")}>
-                        <Plus size={14} /> Добавить трек
-                      </button>
-                    </div>
-                  </div>
-                </section>
-
-                <div className="am-table-header">
-                  <div>Песня</div>
-                  <div>Артист</div>
-                  <div>Альбом</div>
-                  <div style={{ textAlign: "right" }}>Время</div>
                 </div>
+                <div className="am-hero-meta">
+                  <h1 className="am-hero-title">{activePlaylist.name}</h1>
+                  <div className="am-hero-sub">
+                    {activePlaylist.is_hybrid ? "Apple Music и SoundCloud" : "Apple Music"}
+                  </div>
+                  <div className="am-hero-desc">
+                    {activePlaylist.items.length} пес., {formatTotalMinutes(activePlaylist.items)}
+                  </div>
+                  <div className="am-hero-actions">
+                    <button
+                      className="am-btn-play"
+                      onClick={() => {
+                        if (activePlaylist.items[0]) playTrack(activePlaylist.items[0].track);
+                      }}
+                    >
+                      <Play size={13} fill="currentColor" /> Воспроизвести
+                    </button>
+                    <button className="am-btn-ghost" onClick={() => setShuffle((s) => !s)}>
+                      <Shuffle size={13} /> Перемешать
+                    </button>
+                    <button className="am-btn-ghost" onClick={() => setView("browse")}>
+                      <Plus size={13} /> Добавить
+                    </button>
+                  </div>
+                </div>
+              </section>
 
-                <div>
-                  {activePlaylist.items.map((item) => {
-                    const active = currentTrack.id === item.track.id;
-                    return (
-                      <div className={`am-row ${active ? "playing" : ""}`} key={item.item_id}>
-                        <div className="am-row-song">
-                          <button
-                            className="am-row-art"
-                            style={{ background: item.track.accent_color }}
-                            onClick={() => playTrack(item.track)}
-                          >
-                            <div className="am-row-art-overlay">
-                              {active && isPlaying ? (
-                                <Pause size={15} fill="currentColor" />
-                              ) : (
-                                <Play size={15} fill="currentColor" />
-                              )}
-                            </div>
-                          </button>
-                          <div className="am-row-title-wrap">
-                            <span className="am-row-title">{item.track.title}</span>
-                            {item.track.provider === "soundcloud" && (
-                              <Cloud
-                                size={13}
-                                className="am-sc-icon"
-                                aria-label="SoundCloud"
-                              />
+              <div className="am-table-header">
+                <div>Песня</div>
+                <div>Артист</div>
+                <div>Альбом</div>
+                <div style={{ textAlign: "right" }}>Время</div>
+              </div>
+
+              <div>
+                {activePlaylist.items.map((item) => {
+                  const active = currentTrack.id === item.track.id;
+                  return (
+                    <div
+                      className={`am-row ${active ? "playing" : ""}`}
+                      key={item.item_id}
+                      onDoubleClick={() => playTrack(item.track)}
+                    >
+                      <div className="am-row-song">
+                        <button
+                          className="am-row-art"
+                          style={{ background: item.track.accent_color }}
+                          onClick={() => playTrack(item.track)}
+                        >
+                          <div className="am-row-art-overlay">
+                            {active && isPlaying ? (
+                              <Pause size={14} fill="currentColor" />
+                            ) : (
+                              <Play size={14} fill="currentColor" />
                             )}
                           </div>
-                        </div>
-                        <div className="am-cell-muted">{item.track.artist}</div>
-                        <div className="am-cell-muted">{item.track.album ?? "—"}</div>
-                        <div className="am-cell-time">
-                          <button
-                            className="am-row-action"
-                            onClick={() => handleRemoveItem(item.item_id)}
-                            title="Убрать из плейлиста"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                          <span>{formatDuration(item.track.duration_ms)}</span>
+                        </button>
+                        <div className="am-row-title-wrap">
+                          <span className="am-row-title">{item.track.title}</span>
+                          {item.track.provider === "soundcloud" && (
+                            <Cloud size={12} className="am-sc-icon" aria-label="SoundCloud" />
+                          )}
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
+                      <div className="am-cell-muted">{item.track.artist}</div>
+                      <div className="am-cell-muted">{item.track.album ?? "—"}</div>
+                      <div className="am-cell-time">
+                        <button
+                          className="am-row-action"
+                          onClick={() => handleRemoveItem(item.item_id)}
+                          title="Удалить"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                        <span>{formatDuration(item.track.duration_ms)}</span>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-            </>
+            </div>
           )}
 
           {view === "home" && (
             <div className="am-page">
-              <h2 className="am-section-title">Недавние плейлисты</h2>
+              <h2 className="am-section-title">Недавно добавленные</h2>
               <div className="am-card-grid">
                 {playlists.map((pl) => (
                   <button
@@ -485,7 +622,7 @@ export default function App() {
                             style={{
                               background:
                                 pl.items[i]?.track.accent_color ??
-                                "linear-gradient(135deg, #27272a, #18181b)",
+                                "linear-gradient(135deg, #2c2c2e, #1c1c1e)",
                             }}
                           />
                         ))}
@@ -493,29 +630,7 @@ export default function App() {
                     </div>
                     <div className="am-album-title">{pl.name}</div>
                     <div className="am-album-artist">
-                      {pl.items.length} трек. · {pl.is_hybrid ? "Apple Music + SoundCloud" : "Apple Music"}
-                    </div>
-                  </button>
-                ))}
-              </div>
-
-              <h2 className="am-section-title">Рекомендовано для вас</h2>
-              <div className="am-card-grid">
-                {CATALOG.map((track) => (
-                  <button key={track.id} className="am-album-card" onClick={() => playTrack(track)}>
-                    <div className="am-album-cover" style={{ background: track.accent_color }}>
-                      {track.provider === "soundcloud" ? (
-                        <Cloud size={38} color="rgba(255,255,255,0.85)" />
-                      ) : (
-                        <Music size={34} color="rgba(255,255,255,0.85)" />
-                      )}
-                    </div>
-                    <div className="am-album-title">{track.title}</div>
-                    <div className="am-album-artist">
-                      {track.provider === "soundcloud" && (
-                        <Cloud size={11} className="am-sc-icon" />
-                      )}
-                      {track.artist}
+                      {pl.is_hybrid ? "Apple Music и SoundCloud" : "Apple Music"}
                     </div>
                   </button>
                 ))}
@@ -526,13 +641,13 @@ export default function App() {
           {view === "browse" && (
             <div className="am-page">
               <h2 className="am-section-title">
-                {query.trim() ? `Результаты: «${query}»` : "Обзор · Apple Music и SoundCloud"}
+                {query.trim() ? `Результаты: «${query}»` : "Обзор"}
               </h2>
               <div className="am-table-header">
                 <div>Песня</div>
                 <div>Артист</div>
                 <div>Альбом</div>
-                <div style={{ textAlign: "right" }}>В «{activePlaylist.name}»</div>
+                <div style={{ textAlign: "right" }}>В плейлист</div>
               </div>
               <div>
                 {filteredCatalog.map((track) => {
@@ -547,16 +662,16 @@ export default function App() {
                         >
                           <div className="am-row-art-overlay">
                             {active && isPlaying ? (
-                              <Pause size={15} fill="currentColor" />
+                              <Pause size={14} fill="currentColor" />
                             ) : (
-                              <Play size={15} fill="currentColor" />
+                              <Play size={14} fill="currentColor" />
                             )}
                           </div>
                         </button>
                         <div className="am-row-title-wrap">
                           <span className="am-row-title">{track.title}</span>
                           {track.provider === "soundcloud" && (
-                            <Cloud size={13} className="am-sc-icon" />
+                            <Cloud size={12} className="am-sc-icon" />
                           )}
                         </div>
                       </div>
@@ -569,7 +684,7 @@ export default function App() {
                           onClick={() => handleAddTrack(track)}
                           title={`Добавить в «${activePlaylist.name}»`}
                         >
-                          <Plus size={15} />
+                          <Plus size={14} />
                         </button>
                         <span>{formatDuration(track.duration_ms)}</span>
                       </div>
@@ -581,11 +696,10 @@ export default function App() {
           )}
         </div>
 
-        {/* Queue Drawer */}
         {showQueue && (
           <aside className="am-queue-drawer">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <strong style={{ fontSize: 13 }}>Далее в очереди</strong>
+              <strong style={{ fontSize: 13 }}>Далее</strong>
               <button className="am-tbtn" onClick={() => setShowQueue(false)}>
                 <X size={15} />
               </button>
@@ -608,12 +722,12 @@ export default function App() {
                         whiteSpace: "nowrap",
                         overflow: "hidden",
                         textOverflow: "ellipsis",
-                        color: currentTrack.id === item.track.id ? "#fa243c" : "#fff",
+                        color: currentTrack.id === item.track.id ? "#fa2d48" : "#fff",
                       }}
                     >
                       {item.track.title}
                     </div>
-                    <div style={{ fontSize: 11, color: "rgba(255,255,255,0.5)" }}>
+                    <div style={{ fontSize: 11, color: "rgba(235,235,245,0.5)" }}>
                       {item.track.artist}
                     </div>
                   </div>
@@ -624,38 +738,101 @@ export default function App() {
         )}
       </div>
 
-      {/* Minimal Accounts & Sync Modal */}
+      {/* Interactive Sign-In & Sync Modal */}
       {showAccount && (
         <div className="am-modal-backdrop" onClick={() => setShowAccount(false)}>
           <div className="am-modal" onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <strong style={{ fontSize: 15 }}>Сервисы и синхронизация</strong>
+              <strong style={{ fontSize: 15 }}>Аккаунты и синхронизация</strong>
               <button className="am-tbtn" onClick={() => setShowAccount(false)}>
                 <X size={16} />
               </button>
             </div>
-            {INITIAL_ACCOUNTS.map((acc) => (
-              <div className="am-modal-row" key={acc.provider}>
-                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                  {acc.provider === "apple_music" ? (
-                    <Music size={17} color="#fa243c" />
-                  ) : (
-                    <Cloud size={17} color="#ff5500" />
-                  )}
-                  <span style={{ fontSize: 13.5, fontWeight: 500 }}>{acc.display_name}</span>
+
+            {/* Apple Music */}
+            <div className="am-service-card">
+              <div className="am-service-head">
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <Music size={16} color="#fa2d48" />
+                  <strong style={{ fontSize: 13.5 }}>Apple Music</strong>
                 </div>
-                <span style={{ fontSize: 12, color: "rgba(255,255,255,0.55)" }}>
-                  {acc.subscription_tier}
+                <span className={`am-service-status ${appleConnected ? "ok" : ""}`}>
+                  {appleConnected ? "Подключён" : "Не выполнен вход"}
                 </span>
               </div>
-            ))}
-            <button
-              className="am-btn-ghost"
-              style={{ justifyContent: "center" }}
-              onClick={handleSync}
-            >
-              <RefreshCw size={14} /> {syncMessage}
-            </button>
+              <input
+                className="am-field"
+                type="password"
+                placeholder="Apple Music Developer Token (JWT)"
+                value={appleTokenInput}
+                onChange={(e) => setAppleTokenInput(e.target.value)}
+              />
+              {appleMsg && <div className="am-service-msg">{appleMsg}</div>}
+              <div style={{ display: "flex", gap: 8 }}>
+                <button className="am-btn-play" onClick={handleAppleSignIn}>
+                  <LogIn size={13} /> Войти через MusicKit
+                </button>
+                {appleConnected && (
+                  <button className="am-btn-ghost" onClick={handleAppleSignOut}>
+                    <LogOut size={13} /> Выйти
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* SoundCloud */}
+            <div className="am-service-card">
+              <div className="am-service-head">
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <Cloud size={16} color="#ff5500" />
+                  <strong style={{ fontSize: 13.5 }}>SoundCloud</strong>
+                </div>
+                <span className={`am-service-status ${scConnected ? "ok" : ""}`}>
+                  {scConnected ? "Подключён" : "Не выполнен вход"}
+                </span>
+              </div>
+              <input
+                className="am-field"
+                placeholder="SoundCloud Client ID (для открытия OAuth)"
+                value={scClientInput}
+                onChange={(e) => setScClientInput(e.target.value)}
+              />
+              <input
+                className="am-field"
+                type="password"
+                placeholder="Или готовый OAuth Token"
+                value={scTokenInput}
+                onChange={(e) => setScTokenInput(e.target.value)}
+              />
+              {scMsg && <div className="am-service-msg">{scMsg}</div>}
+              <div style={{ display: "flex", gap: 8 }}>
+                <button className="am-btn-ghost" onClick={handleSoundCloudSignIn}>
+                  <LogIn size={13} /> Войти в SoundCloud
+                </button>
+                {scConnected && (
+                  <button className="am-btn-ghost" onClick={handleSoundCloudSignOut}>
+                    <LogOut size={13} /> Выйти
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Sync */}
+            <div className="am-service-card">
+              <input
+                className="am-field"
+                placeholder="URL сервера синхронизации"
+                value={syncUrl}
+                onChange={(e) => setSyncUrl(e.target.value)}
+              />
+              <button
+                className="am-btn-ghost"
+                style={{ justifyContent: "center" }}
+                onClick={handleSync}
+              >
+                <RefreshCw size={13} /> {syncMessage}
+              </button>
+            </div>
           </div>
         </div>
       )}
