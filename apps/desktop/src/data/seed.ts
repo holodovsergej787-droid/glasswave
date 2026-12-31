@@ -1,0 +1,117 @@
+import type { Playlist, ProviderAccount, Track } from "../types";
+
+export const CATALOG: Track[] = [
+  {
+    id: "apple_music:am-1701",
+    provider: "apple_music",
+    external_id: "am-1701",
+    title: "Midnight Telemetry",
+    artist: "Aurora Vale",
+    album: "Glass Horizons",
+    duration_ms: 214000,
+    accent_color: "#4f8cff",
+    stream_ref: "musickit:catalog:am-1701",
+  },
+  {
+    id: "apple_music:am-1702",
+    provider: "apple_music",
+    external_id: "am-1702",
+    title: "Silver Static",
+    artist: "Kairo Lin",
+    album: "Refraction",
+    duration_ms: 196000,
+    accent_color: "#7c5cff",
+    stream_ref: "musickit:catalog:am-1702",
+  },
+  {
+    id: "apple_music:am-1703",
+    provider: "apple_music",
+    external_id: "am-1703",
+    title: "Afterglow Drive",
+    artist: "Nora & The Echoes",
+    album: "Coastal Tape",
+    duration_ms: 242000,
+    accent_color: "#ff5c8a",
+    stream_ref: "musickit:catalog:am-1703",
+  },
+  {
+    id: "soundcloud:sc-9001",
+    provider: "soundcloud",
+    external_id: "sc-9001",
+    title: "Subway Rain (Ambient Edit)",
+    artist: "dj_mira",
+    album: "SoundCloud Exclusive",
+    duration_ms: 185000,
+    accent_color: "#ff7a18",
+    stream_ref: "soundcloud:track:sc-9001",
+  },
+  {
+    id: "soundcloud:sc-9002",
+    provider: "soundcloud",
+    external_id: "sc-9002",
+    title: "Velvet Drift (Unreleased Flip)",
+    artist: "koma.wav",
+    album: "Late Night Bootlegs",
+    duration_ms: 201000,
+    accent_color: "#ff5500",
+    stream_ref: "soundcloud:track:sc-9002",
+  },
+  {
+    id: "soundcloud:sc-9003",
+    provider: "soundcloud",
+    external_id: "sc-9003",
+    title: "Neon Fog 04",
+    artist: "seventyseven",
+    album: "Lo-Fi Sketches",
+    duration_ms: 168000,
+    accent_color: "#00d2a8",
+    stream_ref: "soundcloud:track:sc-9003",
+  },
+];
+
+export const INITIAL_ACCOUNTS: ProviderAccount[] = [
+  {
+    provider: "apple_music",
+    connected: true,
+    display_name: "demo@icloud.com",
+    subscription_tier: "Apple Music Individual (Demo)",
+    ad_free: true,
+  },
+  {
+    provider: "soundcloud",
+    connected: true,
+    display_name: "glasswave_demo",
+    subscription_tier: "SoundCloud Go+ (Demo)",
+    ad_free: true,
+  },
+];
+
+export const INITIAL_PLAYLISTS: Playlist[] = [
+  {
+    id: "pl-night-drive",
+    name: "Ночной драйв",
+    description: "Импортирован из Apple Music и дополнен треками из SoundCloud",
+    source_apple_music_id: "pl.u-123456",
+    is_hybrid: true,
+    updated_at: new Date().toISOString(),
+    version: 3,
+    items: [
+      { item_id: "i-1", position: 0, added_at: new Date().toISOString(), track: CATALOG[0] },
+      { item_id: "i-2", position: 1, added_at: new Date().toISOString(), track: CATALOG[3] },
+      { item_id: "i-3", position: 2, added_at: new Date().toISOString(), track: CATALOG[2] },
+      { item_id: "i-4", position: 3, added_at: new Date().toISOString(), track: CATALOG[4] },
+    ],
+  },
+  {
+    id: "pl-focus",
+    name: "Фокус и код",
+    description: "Плейлист Apple Music (можно добавить SoundCloud)",
+    source_apple_music_id: "pl.u-789012",
+    is_hybrid: false,
+    updated_at: new Date().toISOString(),
+    version: 1,
+    items: [
+      { item_id: "i-5", position: 0, added_at: new Date().toISOString(), track: CATALOG[1] },
+    ],
+  },
+];

@@ -1,0 +1,23 @@
+# Rust build artifacts
+target/
+Cargo.lock
+
+# Node / Vite
+node_modules/
+dist/
+.vite/
+
+# SQLite local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# macOS / Xcode
+.DS_Store
+*.xcframework
+DerivedData/
+xcuserdata/
+
+# Environment / secrets
+.env
+.env.*
