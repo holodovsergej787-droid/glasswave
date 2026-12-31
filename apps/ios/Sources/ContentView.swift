@@ -175,6 +175,23 @@ struct ContentView: View {
                 player.currentTrack = demoTracks.first
             }
         }
+        .onOpenURL { url in
+            guard url.scheme == "glasswave",
+                  let comps = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+                return
+            }
+            let provider = comps.queryItems?.first(where: { $0.name == "provider" })?.value
+            let status = comps.queryItems?.first(where: { $0.name == "status" })?.value
+            if status == "connected" {
+                if provider == "apple_music" {
+                    player.appleMusicAuthorized = true
+                    player.statusMessage = "Apple Music подключён"
+                } else if provider == "soundcloud" {
+                    player.soundCloudAuthorized = true
+                    player.statusMessage = "SoundCloud подключён"
+                }
+            }
+        }
     }
 
     private func miniPlayer(_ track: TrackItem) -> some View {
@@ -309,16 +326,14 @@ private struct AccountSheetView: View {
             ZStack {
                 amBackground.ignoresSafeArea()
                 VStack(spacing: 14) {
-                    Button {
-                        Task { await player.requestAppleMusicAccess() }
-                    } label: {
+                    Link(destination: URL(string: "http://127.0.0.1:8787/auth/apple")!) {
                         HStack {
                             Image(systemName: "music.note")
                                 .foregroundStyle(amRed)
-                            Text("Войти в Apple Music")
+                            Text("Войти в Apple Music через сайт")
                                 .foregroundStyle(.white)
                             Spacer()
-                            Text(player.appleMusicAuthorized ? "Подключён" : "Настроить")
+                            Text(player.appleMusicAuthorized ? "Подключён" : "Открыть")
                                 .font(.caption)
                                 .foregroundStyle(.white.opacity(0.55))
                         }
@@ -326,16 +341,14 @@ private struct AccountSheetView: View {
                         .background(amCard, in: RoundedRectangle(cornerRadius: 14))
                     }
 
-                    Button {
-                        player.signInSoundCloudDemo()
-                    } label: {
+                    Link(destination: URL(string: "http://127.0.0.1:8787/auth/soundcloud")!) {
                         HStack {
                             Image(systemName: "cloud.fill")
                                 .foregroundStyle(scOrange)
-                            Text("Войти в SoundCloud")
+                            Text("Войти в SoundCloud через сайт")
                                 .foregroundStyle(.white)
                             Spacer()
-                            Text(player.soundCloudAuthorized ? "Подключён" : "Войти")
+                            Text(player.soundCloudAuthorized ? "Подключён" : "Открыть")
                                 .font(.caption)
                                 .foregroundStyle(.white.opacity(0.55))
                         }

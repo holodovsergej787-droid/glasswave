@@ -92,29 +92,18 @@ export default function App() {
   const [showQueue, setShowQueue] = useState(false);
   const [showAccount, setShowAccount] = useState(false);
 
-  // Interactive login state (persisted locally)
-  const [appleTokenInput, setAppleTokenInput] = useState(
-    () => localStorage.getItem("gw_apple_dev_token") ?? ""
-  );
+  // Interactive login state (no manual tokens/IDs required in UI)
   const [appleConnected, setAppleConnected] = useState(
     () => localStorage.getItem("gw_apple_connected") === "true"
   );
   const [appleMsg, setAppleMsg] = useState("");
 
-  const [scClientInput, setScClientInput] = useState(
-    () => localStorage.getItem("gw_sc_client_id") ?? ""
-  );
-  const [scTokenInput, setScTokenInput] = useState(
-    () => localStorage.getItem("gw_sc_token") ?? ""
-  );
   const [scConnected, setScConnected] = useState(
     () => localStorage.getItem("gw_sc_connected") === "true"
   );
   const [scMsg, setScMsg] = useState("");
 
-  const [syncUrl, setSyncUrl] = useState(
-    () => localStorage.getItem("gw_sync_url") ?? "http://127.0.0.1:8787"
-  );
+  const syncUrl = "http://127.0.0.1:8787";
   const [syncMessage, setSyncMessage] = useState("Синхронизировать");
 
   const activePlaylist = useMemo(
@@ -147,77 +136,26 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [isPlaying, currentTrack, activePlaylist]);
 
-  async function handleAppleSignIn() {
-    const token = appleTokenInput.trim();
-    setAppleMsg("");
-    if (!token) {
-      setAppleMsg(
-        "Вставьте Apple Music Developer Token (JWT) из Apple Developer Portal, чтобы открыть настоящее окно входа Apple ID."
-      );
-      return;
-    }
-    try {
-      setAppleMsg("Загрузка MusicKit JS…");
-      await loadMusicKitScript();
-      if (!window.MusicKit) throw new Error("MusicKit недоступен");
-      const music = await window.MusicKit.configure({
-        developerToken: token,
-        app: { name: "GlassWave", build: "0.1.0" },
-      });
-      await music.authorize();
-      localStorage.setItem("gw_apple_dev_token", token);
-      localStorage.setItem("gw_apple_connected", "true");
-      setAppleConnected(true);
-      setAppleMsg("Вход в Apple Music выполнен.");
-    } catch (err) {
-      setAppleMsg(err instanceof Error ? err.message : "Ошибка входа в Apple Music");
-    }
+  function handleAppleSignIn() {
+    window.open(`${syncUrl}/auth/apple`, "_blank", "noopener,noreferrer");
+    setAppleMsg("Открыта страница входа Apple Music — после авторизации браузер вернёт вас в приложение.");
   }
 
   function handleAppleSignOut() {
-    try {
-      window.MusicKit?.getInstance().unauthorize();
-    } catch {
-      // ignore if not configured
-    }
     localStorage.removeItem("gw_apple_connected");
     setAppleConnected(false);
-    setAppleMsg("Вы вышли из Apple Music.");
+    setAppleMsg("");
   }
 
   function handleSoundCloudSignIn() {
-    const clientId = scClientInput.trim();
-    const oauthToken = scTokenInput.trim();
-    setScMsg("");
-
-    if (oauthToken) {
-      localStorage.setItem("gw_sc_token", oauthToken);
-      localStorage.setItem("gw_sc_connected", "true");
-      setScConnected(true);
-      setScMsg("Токен SoundCloud сохранён, аккаунт подключён.");
-      return;
-    }
-
-    if (clientId) {
-      localStorage.setItem("gw_sc_client_id", clientId);
-      const redirectUri = encodeURIComponent(window.location.origin);
-      const authUrl = `https://secure.soundcloud.com/authorize?client_id=${encodeURIComponent(
-        clientId
-      )}&redirect_uri=${redirectUri}&response_type=code`;
-      window.open(authUrl, "_blank", "noopener,noreferrer");
-      setScMsg("Открыто окно входа SoundCloud OAuth. После входа вставьте выданный токен выше.");
-      return;
-    }
-
-    setScMsg("Укажите SoundCloud Client ID (для OAuth) или готовый OAuth-токен.");
+    window.open(`${syncUrl}/auth/soundcloud`, "_blank", "noopener,noreferrer");
+    setScMsg("Открыта страница входа SoundCloud — после авторизации браузер вернёт вас в приложение.");
   }
 
   function handleSoundCloudSignOut() {
-    localStorage.removeItem("gw_sc_token");
     localStorage.removeItem("gw_sc_connected");
-    setScTokenInput("");
     setScConnected(false);
-    setScMsg("Вы вышли из SoundCloud.");
+    setScMsg("");
   }
 
   function openPlaylist(id: string) {
@@ -760,17 +698,10 @@ export default function App() {
                   {appleConnected ? "Подключён" : "Не выполнен вход"}
                 </span>
               </div>
-              <input
-                className="am-field"
-                type="password"
-                placeholder="Apple Music Developer Token (JWT)"
-                value={appleTokenInput}
-                onChange={(e) => setAppleTokenInput(e.target.value)}
-              />
               {appleMsg && <div className="am-service-msg">{appleMsg}</div>}
               <div style={{ display: "flex", gap: 8 }}>
                 <button className="am-btn-play" onClick={handleAppleSignIn}>
-                  <LogIn size={13} /> Войти через MusicKit
+                  <LogIn size={13} /> Войти через сайт
                 </button>
                 {appleConnected && (
                   <button className="am-btn-ghost" onClick={handleAppleSignOut}>
@@ -791,23 +722,10 @@ export default function App() {
                   {scConnected ? "Подключён" : "Не выполнен вход"}
                 </span>
               </div>
-              <input
-                className="am-field"
-                placeholder="SoundCloud Client ID (для открытия OAuth)"
-                value={scClientInput}
-                onChange={(e) => setScClientInput(e.target.value)}
-              />
-              <input
-                className="am-field"
-                type="password"
-                placeholder="Или готовый OAuth Token"
-                value={scTokenInput}
-                onChange={(e) => setScTokenInput(e.target.value)}
-              />
               {scMsg && <div className="am-service-msg">{scMsg}</div>}
               <div style={{ display: "flex", gap: 8 }}>
                 <button className="am-btn-ghost" onClick={handleSoundCloudSignIn}>
-                  <LogIn size={13} /> Войти в SoundCloud
+                  <LogIn size={13} /> Войти через сайт
                 </button>
                 {scConnected && (
                   <button className="am-btn-ghost" onClick={handleSoundCloudSignOut}>
@@ -818,21 +736,13 @@ export default function App() {
             </div>
 
             {/* Sync */}
-            <div className="am-service-card">
-              <input
-                className="am-field"
-                placeholder="URL сервера синхронизации"
-                value={syncUrl}
-                onChange={(e) => setSyncUrl(e.target.value)}
-              />
-              <button
-                className="am-btn-ghost"
-                style={{ justifyContent: "center" }}
-                onClick={handleSync}
-              >
-                <RefreshCw size={13} /> {syncMessage}
-              </button>
-            </div>
+            <button
+              className="am-btn-ghost"
+              style={{ justifyContent: "center" }}
+              onClick={handleSync}
+            >
+              <RefreshCw size={13} /> {syncMessage}
+            </button>
           </div>
         </div>
       )}
