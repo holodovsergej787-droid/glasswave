@@ -9,7 +9,7 @@ export const CATALOG: Track[] = [
     artist: "Aurora Vale",
     album: "Glass Horizons",
     duration_ms: 214000,
-    accent_color: "#4f8cff",
+    accent_color: "linear-gradient(135deg, #2563eb, #4f46e5)",
     stream_ref: "musickit:catalog:am-1701",
   },
   {
@@ -20,7 +20,7 @@ export const CATALOG: Track[] = [
     artist: "Kairo Lin",
     album: "Refraction",
     duration_ms: 196000,
-    accent_color: "#7c5cff",
+    accent_color: "linear-gradient(135deg, #6366f1, #9333ea)",
     stream_ref: "musickit:catalog:am-1702",
   },
   {
@@ -31,7 +31,7 @@ export const CATALOG: Track[] = [
     artist: "Nora & The Echoes",
     album: "Coastal Tape",
     duration_ms: 242000,
-    accent_color: "#ff5c8a",
+    accent_color: "linear-gradient(135deg, #f43f5e, #fb7185)",
     stream_ref: "musickit:catalog:am-1703",
   },
   {
@@ -40,9 +40,9 @@ export const CATALOG: Track[] = [
     external_id: "sc-9001",
     title: "Subway Rain (Ambient Edit)",
     artist: "dj_mira",
-    album: "SoundCloud Exclusive",
+    album: "SoundCloud",
     duration_ms: 185000,
-    accent_color: "#ff7a18",
+    accent_color: "linear-gradient(135deg, #ea580c, #f97316)",
     stream_ref: "soundcloud:track:sc-9001",
   },
   {
@@ -53,7 +53,7 @@ export const CATALOG: Track[] = [
     artist: "koma.wav",
     album: "Late Night Bootlegs",
     duration_ms: 201000,
-    accent_color: "#ff5500",
+    accent_color: "linear-gradient(135deg, #c2410c, #fb923c)",
     stream_ref: "soundcloud:track:sc-9002",
   },
   {
@@ -64,7 +64,7 @@ export const CATALOG: Track[] = [
     artist: "seventyseven",
     album: "Lo-Fi Sketches",
     duration_ms: 168000,
-    accent_color: "#00d2a8",
+    accent_color: "linear-gradient(135deg, #0d9488, #2dd4bf)",
     stream_ref: "soundcloud:track:sc-9003",
   },
 ];
@@ -73,15 +73,15 @@ export const INITIAL_ACCOUNTS: ProviderAccount[] = [
   {
     provider: "apple_music",
     connected: true,
-    display_name: "demo@icloud.com",
-    subscription_tier: "Apple Music Individual (Demo)",
+    display_name: "Apple Music",
+    subscription_tier: "Подключено",
     ad_free: true,
   },
   {
     provider: "soundcloud",
     connected: true,
-    display_name: "glasswave_demo",
-    subscription_tier: "SoundCloud Go+ (Demo)",
+    display_name: "SoundCloud",
+    subscription_tier: "Подключено",
     ad_free: true,
   },
 ];
@@ -90,7 +90,7 @@ export const INITIAL_PLAYLISTS: Playlist[] = [
   {
     id: "pl-night-drive",
     name: "Ночной драйв",
-    description: "Импортирован из Apple Music и дополнен треками из SoundCloud",
+    description: "Треки из Apple Music и SoundCloud в одном плейлисте",
     source_apple_music_id: "pl.u-123456",
     is_hybrid: true,
     updated_at: new Date().toISOString(),
@@ -104,14 +104,15 @@ export const INITIAL_PLAYLISTS: Playlist[] = [
   },
   {
     id: "pl-focus",
-    name: "Фокус и код",
-    description: "Плейлист Apple Music (можно добавить SoundCloud)",
+    name: "Фокус",
+    description: "Спокойная электроника и инструменталы",
     source_apple_music_id: "pl.u-789012",
     is_hybrid: false,
     updated_at: new Date().toISOString(),
     version: 1,
     items: [
       { item_id: "i-5", position: 0, added_at: new Date().toISOString(), track: CATALOG[1] },
+      { item_id: "i-6", position: 1, added_at: new Date().toISOString(), track: CATALOG[5] },
     ],
   },
 ];
