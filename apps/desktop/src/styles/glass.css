@@ -1,17 +1,17 @@
 :root {
-  --am-bg: #1c1c1e;
-  --am-bg-deep: #141416;
-  --am-sidebar: #232325;
-  --am-topbar: rgba(34, 34, 36, 0.82);
-  --am-hover: rgba(255, 255, 255, 0.065);
-  --am-selected: rgba(255, 255, 255, 0.11);
-  --am-border: rgba(255, 255, 255, 0.09);
-  --am-divider: rgba(255, 255, 255, 0.055);
-  --am-text: #f5f5f7;
-  --am-text-secondary: rgba(235, 235, 245, 0.6);
-  --am-text-tertiary: rgba(235, 235, 245, 0.36);
-  --am-red: #fa2d48;
-  --am-red-hover: #ff425b;
+  --am-bg: #1f1f1f;
+  --am-bg-deep: #141414;
+  --am-sidebar: #252526;
+  --am-topbar: rgba(31, 31, 31, 0.88);
+  --am-hover: rgba(255, 255, 255, 0.06);
+  --am-selected: rgba(255, 255, 255, 0.1);
+  --am-border: rgba(255, 255, 255, 0.08);
+  --am-divider: rgba(255, 255, 255, 0.06);
+  --am-text: rgba(255, 255, 255, 0.92);
+  --am-text-secondary: rgba(255, 255, 255, 0.56);
+  --am-text-tertiary: rgba(255, 255, 255, 0.36);
+  --am-red: #fa233b;
+  --am-red-hover: #ff3a50;
   --sc-orange: #ff5500;
 }
 

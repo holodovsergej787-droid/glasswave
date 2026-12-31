@@ -1,5 +1,26 @@
 import type { Playlist, ProviderAccount, Track } from "../types";
 
+function makeCoverArt(bg1: string, bg2: string, accent: string, title: string): string {
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='512' height='512' viewBox='0 0 512 512'>
+    <defs>
+      <linearGradient id='g' x1='0' y1='0' x2='1' y2='1'>
+        <stop offset='0%' stop-color='${bg1}'/>
+        <stop offset='100%' stop-color='${bg2}'/>
+      </linearGradient>
+      <radialGradient id='r' cx='72%' cy='28%' r='58%'>
+        <stop offset='0%' stop-color='${accent}' stop-opacity='0.85'/>
+        <stop offset='100%' stop-color='${accent}' stop-opacity='0'/>
+      </radialGradient>
+    </defs>
+    <rect width='512' height='512' fill='url(%23g)'/>
+    <rect width='512' height='512' fill='url(%23r)'/>
+    <circle cx='256' cy='256' r='148' fill='none' stroke='rgba(255,255,255,0.16)' stroke-width='2'/>
+    <circle cx='256' cy='256' r='96' fill='rgba(255,255,255,0.08)'/>
+    <text x='36' y='468' fill='rgba(255,255,255,0.88)' font-family='-apple-system,SF Pro Display,Helvetica,sans-serif' font-size='34' font-weight='700' letter-spacing='-1'>${title}</text>
+  </svg>`;
+  return `url("data:image/svg+xml,${svg.replace(/\n\s*/g, "")}") center/cover no-repeat`;
+}
+
 export const CATALOG: Track[] = [
   {
     id: "apple_music:am-1701",
@@ -9,7 +30,7 @@ export const CATALOG: Track[] = [
     artist: "Aurora Vale",
     album: "Glass Horizons",
     duration_ms: 214000,
-    accent_color: "linear-gradient(135deg, #2563eb, #4f46e5)",
+    accent_color: makeCoverArt("#0f172a", "#1e3a8a", "#38bdf8", "HORIZONS"),
     stream_ref: "musickit:catalog:am-1701",
   },
   {
@@ -20,7 +41,7 @@ export const CATALOG: Track[] = [
     artist: "Kairo Lin",
     album: "Refraction",
     duration_ms: 196000,
-    accent_color: "linear-gradient(135deg, #6366f1, #9333ea)",
+    accent_color: makeCoverArt("#1e1b4b", "#581c87", "#c084fc", "REFRACT"),
     stream_ref: "musickit:catalog:am-1702",
   },
   {
@@ -31,7 +52,7 @@ export const CATALOG: Track[] = [
     artist: "Nora & The Echoes",
     album: "Coastal Tape",
     duration_ms: 242000,
-    accent_color: "linear-gradient(135deg, #f43f5e, #fb7185)",
+    accent_color: makeCoverArt("#4c0519", "#9f1239", "#fb7185", "AFTERGLOW"),
     stream_ref: "musickit:catalog:am-1703",
   },
   {
@@ -42,7 +63,7 @@ export const CATALOG: Track[] = [
     artist: "dj_mira",
     album: "SoundCloud",
     duration_ms: 185000,
-    accent_color: "linear-gradient(135deg, #ea580c, #f97316)",
+    accent_color: makeCoverArt("#431407", "#9a3412", "#fb923c", "SUBWAY"),
     stream_ref: "soundcloud:track:sc-9001",
   },
   {
@@ -53,7 +74,7 @@ export const CATALOG: Track[] = [
     artist: "koma.wav",
     album: "Late Night Bootlegs",
     duration_ms: 201000,
-    accent_color: "linear-gradient(135deg, #c2410c, #fb923c)",
+    accent_color: makeCoverArt("#1c1917", "#c2410c", "#f97316", "VELVET"),
     stream_ref: "soundcloud:track:sc-9002",
   },
   {
@@ -64,7 +85,7 @@ export const CATALOG: Track[] = [
     artist: "seventyseven",
     album: "Lo-Fi Sketches",
     duration_ms: 168000,
-    accent_color: "linear-gradient(135deg, #0d9488, #2dd4bf)",
+    accent_color: makeCoverArt("#042f2e", "#0f766e", "#2dd4bf", "NEON FOG"),
     stream_ref: "soundcloud:track:sc-9003",
   },
 ];
@@ -72,16 +93,16 @@ export const CATALOG: Track[] = [
 export const INITIAL_ACCOUNTS: ProviderAccount[] = [
   {
     provider: "apple_music",
-    connected: true,
+    connected: false,
     display_name: "Apple Music",
-    subscription_tier: "Подключено",
+    subscription_tier: "Не выполнен вход",
     ad_free: true,
   },
   {
     provider: "soundcloud",
-    connected: true,
+    connected: false,
     display_name: "SoundCloud",
-    subscription_tier: "Подключено",
+    subscription_tier: "Не выполнен вход",
     ad_free: true,
   },
 ];

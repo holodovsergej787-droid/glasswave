@@ -136,9 +136,33 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [isPlaying, currentTrack, activePlaylist]);
 
-  function handleAppleSignIn() {
-    window.open(`${syncUrl}/auth/apple`, "_blank", "noopener,noreferrer");
-    setAppleMsg("Открыта страница входа Apple Music — после авторизации браузер вернёт вас в приложение.");
+  async function openWebAuth(provider: "apple" | "soundcloud") {
+    const relayUrl = `${syncUrl}/auth/${provider}`;
+    const fallbackUrl =
+      provider === "apple" ? "https://music.apple.com/" : "https://soundcloud.com/signin";
+    try {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 900);
+      const res = await fetch(`${syncUrl}/health`, { signal: controller.signal });
+      window.clearTimeout(timeout);
+      if (res.ok) {
+        window.open(relayUrl, "_blank", "noopener,noreferrer");
+        return true;
+      }
+    } catch {
+      // Relay server is not running locally; open official site directly.
+    }
+    window.open(fallbackUrl, "_blank", "noopener,noreferrer");
+    return false;
+  }
+
+  async function handleAppleSignIn() {
+    const viaRelay = await openWebAuth("apple");
+    setAppleMsg(
+      viaRelay
+        ? "Открыта страница входа Apple Music — после входа браузер вернёт вас в приложение."
+        : "Открыт music.apple.com. Для автоматического возврата в приложение запустите сервер синхронизации."
+    );
   }
 
   function handleAppleSignOut() {
@@ -147,9 +171,13 @@ export default function App() {
     setAppleMsg("");
   }
 
-  function handleSoundCloudSignIn() {
-    window.open(`${syncUrl}/auth/soundcloud`, "_blank", "noopener,noreferrer");
-    setScMsg("Открыта страница входа SoundCloud — после авторизации браузер вернёт вас в приложение.");
+  async function handleSoundCloudSignIn() {
+    const viaRelay = await openWebAuth("soundcloud");
+    setScMsg(
+      viaRelay
+        ? "Открыта страница входа SoundCloud — после входа браузер вернёт вас в приложение."
+        : "Открыт soundcloud.com/signin. Для автоматического возврата в приложение запустите сервер синхронизации."
+    );
   }
 
   function handleSoundCloudSignOut() {
