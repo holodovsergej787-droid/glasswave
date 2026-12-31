@@ -1,0 +1,91 @@
+name: Build Windows EXE & iOS IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    name: Windows (.exe)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install frontend dependencies & build
+        working-directory: apps/desktop
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build Tauri Windows EXE & NSIS installer
+        working-directory: apps/desktop
+        run: npx --yes @tauri-apps/cli@2 build --bundles nsis
+
+      - name: Collect EXE artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path artifacts/windows | Out-Null
+          Copy-Item "apps/desktop/src-tauri/target/release/glasswave-desktop.exe" "artifacts/windows/GlassWave.exe" -Force
+          Get-ChildItem "apps/desktop/src-tauri/target/release/bundle/nsis" -Filter "*.exe" -ErrorAction SilentlyContinue |
+            ForEach-Object { Copy-Item $_.FullName "artifacts/windows/" -Force }
+          Get-ChildItem "artifacts/windows"
+
+      - name: Upload Windows EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GlassWave-Windows-exe
+          path: artifacts/windows/*.exe
+          if-no-files-found: error
+
+  build-ios:
+    name: iOS (.ipa unsigned)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: apps/ios
+        run: xcodegen generate
+
+      - name: Build iOS Release (.app)
+        working-directory: apps/ios
+        run: |
+          xcodebuild \
+            -project GlassWave.xcodeproj \
+            -scheme GlassWave \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+
+      - name: Package unsigned IPA
+        working-directory: apps/ios
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/GlassWave.app Payload/
+          zip -r ../../GlassWave.ipa Payload
+          ls -lh ../../GlassWave.ipa
+
+      - name: Upload iOS IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GlassWave-iOS-ipa
+          path: GlassWave.ipa
+          if-no-files-found: error
